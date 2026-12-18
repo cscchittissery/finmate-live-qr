@@ -3,90 +3,92 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Finmate Associates - Live QR</title>
+  <title>Finmate Associates - Staff QR Input</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     body {
       font-family: Arial, sans-serif;
       background: #f4f6f9;
-      margin: 0;
-      padding: 24px;
-      text-align: center;
-    }
-    .card {
-      background: #fff;
-      max-width: 340px;
-      margin: 24px auto;
-      padding: 24px;
-      border-radius: 14px;
-      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
-    }
-    .muted { color: #555; font-size: 13px; }
-    #qr, #mQr {
       display: flex;
       justify-content: center;
       align-items: center;
-      margin: 16px 0;
-      min-height: 220px;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .card {
+      background: #fff;
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+      width: 340px;
+      text-align: center;
+    }
+    h2 { margin: 0 0 14px; font-size: 20px; }
+    input {
+      width: 100%;
+      padding: 10px;
+      margin: 6px 0;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      box-sizing: border-box;
+      font-size: 14px;
+    }
+    input[readonly] {
+      background: #eef1f5;
+      color: #222;
+      font-weight: 600;
+      cursor: not-allowed;
+    }
+    button {
+      width: 100%;
+      padding: 11px;
+      margin-top: 8px;
+      background: #1a73e8;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    button.paid-btn {
+      background: #0f766e;
+    }
+    #qrcode {
+      margin: 18px auto 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 210px;
     }
     .brand-logo {
-      width: 185px;
-      height: 185px;
+      width: 170px;
+      height: 170px;
       object-fit: contain;
       border-radius: 12px;
     }
-    #modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.78);
-      z-index: 9999;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-    .modal-box {
-      background: #fff;
-      width: 100%;
-      max-width: 330px;
-      padding: 24px;
-      border-radius: 16px;
-      text-align: center;
-    }
-    .badge {
-      display: inline-block;
-      background: #e8f0fe;
-      color: #1a73e8;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-    }
+    .info { font-size: 13px; color: #555; word-break: break-all; }
+    .status { font-size: 12px; color: #0f766e; margin-top: 8px; min-height: 16px; font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h2 style="margin:0;">Finmate Associates</h2>
-    <div class="muted">7994044199@okbizaxis</div>
-    <h1 id="amt" style="margin:14px 0 4px;">₹0.00</h1>
-    <div id="qr">
+    <h2>Finmate QR Input</h2>
+    <input type="text" value="7994044199@okbizaxis" readonly />
+    <input type="text" value="Finmate Associates" readonly />
+    <input id="amount" type="number" step="0.01" min="1" placeholder="തുക (₹) Enter Amount" />
+    <input id="note" type="text" placeholder="കുറിപ്പ് (Optional)" value="Service Payment" />
+    <button onclick="sendQR()">QR Code ഉണ്ടാക്കുക</button>
+    <button type="button" class="paid-btn" onclick="markPaymentReceived()">Payment Received</button>
+    <div id="qrcode">
       <img src="./logo.webp" alt="Finmate Associates Logo" class="brand-logo" />
     </div>
-  </div>
-
-  <div id="modal">
-    <div class="modal-box">
-      <span class="badge">പുതിയ പേയ്‌മെന്റ് QR</span>
-      <div style="font-weight:700;margin-top:8px;">Finmate Associates</div>
-      <div class="muted">7994044199@okbizaxis</div>
-      <h1 id="mAmt" style="margin:10px 0 4px;">₹0.00</h1>
-      <div id="mQr"></div>
-    </div>
+    <div class="info" id="upiLinkText"></div>
+    <div class="status" id="statusText"></div>
   </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { getDatabase, ref, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
     const FIXED_UPI_ID = "7994044199@okbizaxis";
     const FIXED_NAME = "Finmate Associates";
@@ -105,7 +107,6 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
-    let lastUpdatedAt = null;
     let audioCtx = null;
 
     function unlockAudio() {
@@ -121,14 +122,10 @@
 
     document.addEventListener("pointerdown", unlockAudio, { once: true });
 
-    function playBeep() {
+    function playStaffBeep() {
       try {
-        if (!audioCtx) {
-          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        }
-        if (audioCtx.state === "suspended") {
-          audioCtx.resume();
-        }
+        unlockAudio();
+        if (!audioCtx) return;
 
         const now = audioCtx.currentTime;
         const osc = audioCtx.createOscillator();
@@ -138,55 +135,72 @@
         osc.frequency.setValueAtTime(880, now);
 
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.25, now + 0.02);
-        gain.gain.setValueAtTime(0.25, now + 0.92);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.0);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
 
         osc.connect(gain);
         gain.connect(audioCtx.destination);
 
         osc.start(now);
-        osc.stop(now + 1.02);
+        osc.stop(now + 0.26);
       } catch (_) {}
     }
 
-    function renderQR(targetId, amount, note) {
-      const url = `upi://pay?pa=${encodeURIComponent(FIXED_UPI_ID)}&pn=${encodeURIComponent(FIXED_NAME)}&am=${Number(amount).toFixed(2)}&cu=INR&tn=${encodeURIComponent(note || "Service Payment")}`;
-      const el = document.getElementById(targetId);
-      el.innerHTML = "";
-      new QRCode(el, { text: url, width: 220, height: 220 });
+    function showStaffLogo(message) {
+      const box = document.getElementById("qrcode");
+      box.innerHTML = `<img src="./logo.webp" alt="Finmate Associates Logo" class="brand-logo" />`;
+      document.getElementById("upiLinkText").textContent = message || "";
     }
 
-    function showDisplayLogo() {
-      document.getElementById("amt").textContent = "Payment Received";
-      document.getElementById("qr").innerHTML = `<img src="./logo.webp" alt="Finmate Associates Logo" class="brand-logo" />`;
-      document.getElementById("mAmt").textContent = "Payment Received";
-      document.getElementById("mQr").innerHTML = `<img src="./logo.webp" alt="Finmate Associates Logo" class="brand-logo" />`;
-      document.getElementById("modal").style.display = "none";
-    }
+    window.sendQR = async function () {
+      unlockAudio();
+      const amt = parseFloat(document.getElementById("amount").value);
+      const note = document.getElementById("note").value.trim() || "Service Payment";
 
-    onValue(ref(db, "liveQR"), (snap) => {
-      const data = snap.val();
-      if (!data) return;
-
-      if (data.status === "paid" || !data.amount || Number(data.amount) <= 0) {
-        showDisplayLogo();
-        if (data.updatedAt) lastUpdatedAt = data.updatedAt;
+      if (isNaN(amt) || amt <= 0) {
+        alert("ശരിയായ തുക നൽകുക.");
         return;
       }
 
-      const amtText = `₹${Number(data.amount).toFixed(2)}`;
-      document.getElementById("amt").textContent = amtText;
-      renderQR("qr", data.amount, data.note);
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(FIXED_UPI_ID)}&pn=${encodeURIComponent(FIXED_NAME)}&am=${amt.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+      const box = document.getElementById("qrcode");
+      box.innerHTML = "";
+      new QRCode(box, { text: upiUrl, width: 210, height: 210 });
+      document.getElementById("upiLinkText").textContent = `₹${amt.toFixed(2)} — ${FIXED_UPI_ID}`;
 
-      if (lastUpdatedAt !== null && data.updatedAt !== lastUpdatedAt) {
-        document.getElementById("mAmt").textContent = amtText;
-        renderQR("mQr", data.amount, data.note);
-        document.getElementById("modal").style.display = "flex";
-        playBeep();
+      const statusEl = document.getElementById("statusText");
+      try {
+        await set(ref(db, "liveQR"), {
+          upi: FIXED_UPI_ID,
+          name: FIXED_NAME,
+          amount: Number(amt.toFixed(2)),
+          note,
+          status: "pending",
+          updatedAt: Date.now()
+        });
+        statusEl.textContent = "സ്റ്റാഫിന്റെ ഫോണിലേക്ക് QR അയച്ചു!";
+      } catch (err) {
+        statusEl.textContent = "Firebase അപ്‌ഡേറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല (Rules/Config പരിശോധിക്കുക).";
       }
-      lastUpdatedAt = data.updatedAt;
-    });
+    };
+
+    window.markPaymentReceived = async function () {
+      unlockAudio();
+      const statusEl = document.getElementById("statusText");
+      try {
+        await update(ref(db, "liveQR"), {
+          amount: 0,
+          status: "paid",
+          paidAt: Date.now()
+        });
+        document.getElementById("amount").value = "";
+        showStaffLogo("Payment Received");
+        statusEl.textContent = "പേയ്‌മെന്റ് ലഭിച്ചു";
+        playStaffBeep();
+      } catch (err) {
+        statusEl.textContent = "സ്റ്റാറ്റസ് അപ്‌ഡേറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല.";
+      }
+    };
   </script>
 </body>
 </html>
