@@ -22,7 +22,19 @@
       box-shadow: 0 6px 20px rgba(0,0,0,0.08);
     }
     .muted { color: #555; font-size: 13px; }
-    #qr, #mQr { display: flex; justify-content: center; margin: 16px 0; }
+    #qr, #mQr {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin: 16px 0;
+      min-height: 220px;
+    }
+    .brand-logo {
+      width: 185px;
+      height: 185px;
+      object-fit: contain;
+      border-radius: 12px;
+    }
     #modal {
       display: none;
       position: fixed;
@@ -50,18 +62,6 @@
       padding: 4px 10px;
       border-radius: 999px;
     }
-    button {
-      width: 100%;
-      padding: 11px;
-      border: 0;
-      border-radius: 8px;
-      background: #111827;
-      color: #fff;
-      font-size: 15px;
-      cursor: pointer;
-      margin-top: 10px;
-    }
-    .sound-btn { background: #1a73e8; }
   </style>
 </head>
 <body>
@@ -69,8 +69,9 @@
     <h2 style="margin:0;">Finmate Associates</h2>
     <div class="muted">7994044199@okbizaxis</div>
     <h1 id="amt" style="margin:14px 0 4px;">₹0.00</h1>
-    <div id="qr"></div>
-    <button class="sound-btn" onclick="enableSound()">ശബ്ദം (Beep) ഓൺ ചെയ്യുക</button>
+    <div id="qr">
+      <img src="./logo.webp" alt="Finmate Associates Logo" class="brand-logo" />
+    </div>
   </div>
 
   <div id="modal">
@@ -80,7 +81,6 @@
       <div class="muted">7994044199@okbizaxis</div>
       <h1 id="mAmt" style="margin:10px 0 4px;">₹0.00</h1>
       <div id="mQr"></div>
-      <button onclick="closeModal()">അടയ്ക്കുക</button>
     </div>
   </div>
 
@@ -106,34 +106,47 @@
     const db = getDatabase(app);
 
     let lastUpdatedAt = null;
-    let soundEnabled = false;
+    let audioCtx = null;
 
-    window.enableSound = function () {
-      soundEnabled = true;
-      playBeep();
-      alert("ബീപ്പ് ശബ്ദം സജ്ജമാക്കി.");
-    };
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+      } catch (_) {}
+    }
 
-    window.closeModal = function () {
-      document.getElementById("modal").style.display = "none";
-    };
+    document.addEventListener("pointerdown", unlockAudio, { once: true });
 
     function playBeep() {
-      if (!soundEnabled) return;
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
         osc.type = "sine";
-        osc.frequency.value = 880;
-        gain.gain.value = 0.2;
+        osc.frequency.setValueAtTime(880, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.25, now + 0.02);
+        gain.gain.setValueAtTime(0.25, now + 0.92);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.0);
+
         osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        setTimeout(() => {
-          osc.stop();
-          ctx.close();
-        }, 260);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc.stop(now + 1.02);
       } catch (_) {}
     }
 
@@ -144,9 +157,23 @@
       new QRCode(el, { text: url, width: 220, height: 220 });
     }
 
+    function showDisplayLogo() {
+      document.getElementById("amt").textContent = "Payment Received";
+      document.getElementById("qr").innerHTML = `<img src="./logo.webp" alt="Finmate Associates Logo" class="brand-logo" />`;
+      document.getElementById("mAmt").textContent = "Payment Received";
+      document.getElementById("mQr").innerHTML = `<img src="./logo.webp" alt="Finmate Associates Logo" class="brand-logo" />`;
+      document.getElementById("modal").style.display = "none";
+    }
+
     onValue(ref(db, "liveQR"), (snap) => {
       const data = snap.val();
-      if (!data || !data.amount) return;
+      if (!data) return;
+
+      if (data.status === "paid" || !data.amount || Number(data.amount) <= 0) {
+        showDisplayLogo();
+        if (data.updatedAt) lastUpdatedAt = data.updatedAt;
+        return;
+      }
 
       const amtText = `₹${Number(data.amount).toFixed(2)}`;
       document.getElementById("amt").textContent = amtText;
@@ -163,3 +190,4 @@
   </script>
 </body>
 </html>
+```[cite: 2]
