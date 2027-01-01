@@ -73,7 +73,7 @@
 <body>
   <div class="card">
     <h2>Finmate QR Input</h2>
-    <input type="text" value="7994044199@okbizaxis" readonly />
+    <input type="text" value="pos.5401829@indus" readonly />
     <input type="text" value="Finmate Associates" readonly />
     <input id="amount" type="number" step="0.01" min="1" placeholder="തുക (₹) Enter Amount" />
     <input id="note" type="text" placeholder="കുറിപ്പ് (Optional)" value="Service Payment" />
@@ -90,7 +90,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getDatabase, ref, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-    const FIXED_UPI_ID = "7994044199@okbizaxis";
+    const FIXED_UPI_ID = "pos.5401829@indus";
     const FIXED_NAME = "Finmate Associates";
 
     const firebaseConfig = {
@@ -107,6 +107,45 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
+    let audioCtx = null;
+
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+      } catch (_) {}
+    }
+
+    document.addEventListener("pointerdown", unlockAudio, { once: true });
+
+    function playStaffBeep() {
+      try {
+        unlockAudio();
+        if (!audioCtx) return;
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.18, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.26);
+      } catch (_) {}
+    }
+
     function showStaffLogo(message) {
       const box = document.getElementById("qrcode");
       box.innerHTML = `<img src="./logo.webp" alt="Finmate Associates Logo" class="brand-logo" />`;
@@ -114,6 +153,7 @@
     }
 
     window.sendQR = async function () {
+      unlockAudio();
       const amt = parseFloat(document.getElementById("amount").value);
       const note = document.getElementById("note").value.trim() || "Service Payment";
 
@@ -145,6 +185,7 @@
     };
 
     window.markPaymentReceived = async function () {
+      unlockAudio();
       const statusEl = document.getElementById("statusText");
       try {
         await update(ref(db, "liveQR"), {
@@ -155,6 +196,7 @@
         document.getElementById("amount").value = "";
         showStaffLogo("Payment Received");
         statusEl.textContent = "പേയ്‌മെന്റ് ലഭിച്ചു";
+        playStaffBeep();
       } catch (err) {
         statusEl.textContent = "സ്റ്റാറ്റസ് അപ്‌ഡേറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല.";
       }
